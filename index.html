@@ -1,45 +1,175 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LabReady — Check your lab report before your teacher does</title>
-<style>body{font-family:system-ui;margin:0;background:#0f172a;color:#e2e8f0}main{max-width:1100px;margin:auto;padding:20px}h1{margin:0}.sub{color:#94a3b8}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:760px){.grid{grid-template-columns:1fr}}textarea{width:100%;height:420px;background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:10px;padding:12px;box-sizing:border-box}button,select{background:#f59e0b;border:0;padding:10px 14px;border-radius:8px;font-weight:700;cursor:pointer;margin:4px}select{background:#1e293b;color:#e2e8f0;border:1px solid #334155}.card{background:#1e293b;border-radius:10px;padding:12px;margin:8px 0;cursor:pointer}.must{border-left:5px solid #ef4444}.should{border-left:5px solid #f59e0b}.nice{border-left:5px solid #38bdf8}mark{background:#fde68a;color:#111}#score{font-size:48px;font-weight:800;color:#f59e0b}</style></head>
-<body><main><h1>LabReady</h1><p class="sub">Check your lab report before your teacher does — every fix linked to your own words. Synthetic samples only; no score prediction, no ghostwriting.</p>
-<div><select id="tpl"><option>IoT Lab</option><option>Physics Lab</option><option>General</option></select>
-<button onclick="loadSample('good')">Good sample</button><button onclick="loadSample('mid')">Mid sample</button><button onclick="loadSample('bad')">Weak sample</button>
-<button onclick="run()">Run check</button><button onclick="exportMd()">Export fix list</button></div>
-<div class="grid"><div><textarea id="text" placeholder="Paste your lab report here..."></textarea><div id="preview"></div></div>
-<div><div id="score">—</div><div id="meta">Readiness (not a predicted grade)</div><div id="issues"></div></div></div></main>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LabReady — No Evidence, No Claim</title>
+<meta name="description" content="Evidence-linked self-checks for lab reports. Deterministic, private, runs entirely in your browser.">
+<style>
+:root{--bg:#0b1220;--panel:#131c2e;--panel2:#1a2740;--line:#2a3a58;--text:#e8eef7;--muted:#9fb0c7;--amber:#f5a623;--red:#f0524f;--sky:#4cc3ff;--green:#35d49a;--radius:16px}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:radial-gradient(900px 420px at 85% -10%,#2a3f66 0,transparent 60%),var(--bg);color:var(--text)}
+main{max-width:1220px;margin:auto;padding:28px 20px 48px}
+header{display:flex;justify-content:space-between;gap:20px;align-items:flex-end;flex-wrap:wrap}
+.eyebrow{color:var(--amber);font-weight:800;letter-spacing:.14em;font-size:12px;text-transform:uppercase}
+h1{font-size:clamp(38px,6vw,64px);line-height:.95;margin:6px 0}h1 em{color:var(--amber);font-style:normal}
+.sub{color:var(--muted);max-width:720px;font-size:17px;line-height:1.55}
+.badges{display:flex;gap:8px;flex-wrap:wrap}.badge{border:1px solid var(--line);border-radius:999px;padding:7px 12px;color:var(--muted);font-size:13px;background:#101a2c}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 14px;align-items:center}
+button,select,.filebtn{background:var(--panel2);color:var(--text);border:1px solid var(--line);padding:10px 14px;border-radius:10px;font-weight:700;cursor:pointer;font-size:14px}
+button:hover,.filebtn:hover{border-color:var(--amber)}button.primary{background:var(--amber);color:#171106;border-color:var(--amber)}
+button.active{outline:2px solid var(--amber)}input[type=file]{display:none}
+.grid{display:grid;grid-template-columns:1.08fr .92fr;gap:18px}@media(max-width:860px){.grid{grid-template-columns:1fr}}
+.panel{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+.panel h2{margin:0 0 10px;font-size:16px}.hint{color:var(--muted);font-size:13px}
+textarea{width:100%;height:470px;resize:vertical;background:#0d1626;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:14px;font:14px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace}
+textarea:focus{outline:2px solid var(--amber);border-color:transparent}
+.stats{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-top:10px}.stats b{color:var(--text)}
+.scorewrap{display:flex;gap:18px;align-items:center}
+.ring{--p:0;width:118px;height:118px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--amber) calc(var(--p)*1%),#26344d 0);flex:none}
+.ring>div{width:92px;height:92px;border-radius:50%;background:var(--panel);display:grid;place-items:center;text-align:center}
+#score{font-size:36px;font-weight:900;line-height:1}.ring small{color:var(--muted)}
+#verdict{font-size:20px;font-weight:800}#meta{color:var(--muted);line-height:1.5;margin-top:4px}
+.bar{margin:11px 0}.bar label{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;margin-bottom:5px}
+.track{height:8px;background:#26344d;border-radius:99px;overflow:hidden}.fill{height:100%;background:linear-gradient(90deg,var(--amber),var(--green));border-radius:99px;transition:width .35s}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}.filters button{padding:7px 11px;font-size:13px}
+.card{background:#0d1626;border:1px solid var(--line);border-left:5px solid var(--sky);border-radius:12px;padding:12px;margin:9px 0;cursor:pointer;text-align:left;width:100%}
+.card:hover{border-color:var(--amber)}.card.must{border-left-color:var(--red)}.card.should{border-left-color:var(--amber)}.card.nice{border-left-color:var(--sky)}
+.tag{font-size:11px;font-weight:900;letter-spacing:.08em}.must .tag{color:var(--red)}.should .tag{color:var(--amber)}.nice .tag{color:var(--sky)}
+.card p{margin:5px 0;line-height:1.45}.card small{color:var(--muted);line-height:1.45;display:block}.card .fix{color:#cfe3ff}
+mark{background:#fde68a;color:#111;padding:0 2px;border-radius:3px}
+#preview{margin-top:12px;background:#0d1626;border:1px dashed var(--line);border-radius:12px;padding:12px;white-space:pre-wrap;line-height:1.65;font-size:14px;display:none;max-height:320px;overflow:auto}
+footer{color:var(--muted);margin-top:26px;line-height:1.6;font-size:14px}
+@media print{.toolbar,.filters,footer{display:none}body{background:#fff;color:#111}.panel{background:#fff;border-color:#ccc}textarea{height:auto}}
+</style></head>
+<body><main>
+<header><div><div class="eyebrow">LabReady · Evidence-linked self-check</div>
+<h1>No evidence,<br><em>no claim.</em></h1>
+<p class="sub">Check your lab report before your teacher does. Every fix points back to your own words — or to the exact place where evidence is missing.</p></div>
+<div class="badges"><span class="badge">🔒 Runs in your browser</span><span class="badge">No API key</span><span class="badge">No ghostwriting</span><span class="badge">Not a grade predictor</span></div></header>
+
+<div class="toolbar">
+<label class="hint" for="tpl">Template</label>
+<select id="tpl"><option value="iot">IoT / Electronics Lab</option><option value="physics">Physics Lab</option><option value="chemistry">Chemistry Lab</option><option value="general">General Lab</option></select>
+<button onclick="loadSample('good')">Good sample</button><button onclick="loadSample('mid')">Mid sample</button>
+<button onclick="loadSample('bad')">Weak sample</button><button onclick="loadSample('zh')">中文样本</button>
+<label class="filebtn" for="file">Import .txt / .md</label><input id="file" type="file" accept=".txt,.md,text/plain">
+<button class="primary" onclick="run()">Run check</button><button onclick="clearAll()">Clear</button>
+</div>
+
+<div class="grid">
+<section class="panel"><h2>Your report</h2>
+<textarea id="text" placeholder="Paste your lab report here, or drop a .txt / .md file…"></textarea>
+<div class="stats"><span>Words <b id="words">0</b></span><span>Characters <b id="chars">0</b></span><span>Numbers found <b id="nums">0</b></span><span id="saved">Autosave on</span></div>
+<div id="preview" aria-live="polite"></div></section>
+
+<section class="panel"><h2>Readiness</h2>
+<div class="scorewrap"><div class="ring" id="ring"><div><div><div id="score">—</div><small>/ 100</small></div></div></div>
+<div><div id="verdict">Load a sample or paste a report</div><div id="meta">Readiness measures evidence completeness, not your predicted grade.</div></div></div>
+<div id="bars"></div>
+<div class="filters" id="filters">
+<button data-f="all" class="active" onclick="setFilter('all',this)">All fixes</button>
+<button data-f="must" onclick="setFilter('must',this)">Must fix</button>
+<button data-f="should" onclick="setFilter('should',this)">Should fix</button>
+<button data-f="nice" onclick="setFilter('nice',this)">Polish</button>
+</div>
+<div id="issues"><div class="card nice"><span class="tag">START</span><p>Try the weak sample, then the good sample. The gap is the product.</p></div></div>
+<div class="toolbar"><button onclick="exportMd()">Export fix list (.md)</button><button onclick="copyFixes()">Copy fixes</button><button onclick="window.print()">Print / PDF</button></div>
+</section></div>
+
+<footer><b>How it works:</b> deterministic rules check section completeness, conclusion-number traceability, unit consistency, error analysis, repeated measurements, data presentation, and unsupported claims. Your text never leaves this page. Synthetic samples only.</footer>
+</main>
 <script>
+const TEMPLATES={
+ iot:{label:'IoT / Electronics Lab',sections:[['Purpose',['purpose','objective','aim','目的']],['Principle',['principle','theory','原理']],['Procedure',['procedure','method','steps','步骤','方法']],['Data',['data','results','数据','结果']],['Analysis',['analysis','discussion','分析','讨论']],['Conclusion',['conclusion','结论']]]},
+ physics:{label:'Physics Lab',sections:[['Purpose',['purpose','objective','aim','目的']],['Principle',['principle','theory','原理']],['Apparatus',['apparatus','equipment','instrument','仪器','器材']],['Procedure',['procedure','method','steps','步骤','方法']],['Data',['data','results','数据','结果']],['Analysis',['analysis','discussion','分析','讨论']],['Conclusion',['conclusion','结论']]]},
+ chemistry:{label:'Chemistry Lab',sections:[['Purpose',['purpose','objective','aim','目的']],['Principle',['principle','theory','reaction','原理','反应']],['Safety',['safety','hazard','安全','危险']],['Procedure',['procedure','method','steps','步骤','方法']],['Data',['data','results','observation','数据','结果','现象']],['Analysis',['analysis','discussion','分析','讨论']],['Conclusion',['conclusion','结论']]]},
+ general:{label:'General Lab',sections:[['Purpose',['purpose','objective','aim','目的']],['Method',['method','procedure','方法','步骤']],['Results',['results','data','结果','数据']],['Discussion',['discussion','analysis','讨论','分析']],['Conclusion',['conclusion','结论']]]}
+};
 const SAMPLES={
-good:`Purpose: Measure LED voltage and current to verify Ohm's law.\nPrinciple: V = I x R.\nProcedure: Connected LED, varied voltage, recorded current for Ohm's law.\nData: Voltage 2.0 V, current 10 mA; voltage 3.0 V, current 15 mA.\nAnalysis: Error analysis: meter uncertainty and contact resistance caused deviation; uncertainty estimated at 3 percent.\nConclusion: At 3.0 V the current was 15 mA, confirming Ohm's law within uncertainty.`,
-mid:`Purpose: Measure LED voltage and current.\nProcedure: Connected LED and recorded values.\nData: Voltage 2.0 V, current 10 mA.\nConclusion: The LED reached 5.0 V and 20 mA, so the experiment succeeded.`,
-bad:`We did the experiment. The voltage was 3.0 mA. It worked well.`};
-function loadSample(k){document.getElementById('text').value=SAMPLES[k];run()}
-function check(t){
- const issues=[];const low=t.toLowerCase();
- const sections=[['Purpose',['purpose','目的']],['Principle',['principle','原理']],['Procedure',['procedure','steps','步骤']],['Data',['data','数据']],['Analysis',['analysis','分析']],['Conclusion',['conclusion','结论']]];
- sections.forEach(([name,keys])=>{if(!keys.some(k=>low.includes(k)))issues.push({level:'must',msg:'Missing section: '+name,evidence:null})});
- if(!/(error|uncertainty|误差|不确定)/i.test(t))issues.push({level:'must',msg:'No error analysis found',evidence:null});
- // unit mismatch
- const um=t.match(/voltage[^.\n]*?\d+(?:\.\d+)?\s*mA/i)||t.match(/current[^.\n]*?\d+(?:\.\d+)?\s*V\b/i);
- if(um)issues.push({level:'must',msg:'Unit mismatch: '+um[0],evidence:um[0]});
- // numbers without unit (simple)
- const bare=[...t.matchAll(/(?<![\d.])\d+(?:\.\d+)?(?![\d.])(?!\s*(?:V|mA|A|ohm|Ω|%|percent|s|ms|Hz|cm|mm|m)\b)/g)].slice(0,3);
- bare.forEach(m=>issues.push({level:'nice',msg:'Number without unit nearby: '+m[0],evidence:m[0]}));
- // conclusion numbers traceable to data
- const concl=t.split(/conclusion[:：]?/i)[1]||'';
- const dataPart=t.split(/conclusion[:：]?/i)[0]||'';
- [...concl.matchAll(/\d+(?:\.\d+)?/g)].forEach(m=>{if(!dataPart.includes(m[0]))issues.push({level:'must',msg:'Conclusion number '+m[0]+' not found in data section',evidence:m[0]})});
- if(t.length<300)issues.push({level:'should',msg:'Report is very short; sections may be underdeveloped',evidence:null});
- const penalty=issues.reduce((s,i)=>s+(i.level==='must'?18:i.level==='should'?8:3),0);
- return {issues,readiness:Math.max(0,100-penalty)};
+good:`Purpose: Measure LED voltage and current to verify Ohm's law.
+Principle: Ohm's law states V = I x R for a fixed resistance.
+Procedure: Connected the LED circuit, varied the supply voltage in steps, and repeated each measurement three times. Table 1 records the mean values.
+Data: Table 1. Voltage 2.0 V, current 10 mA; voltage 2.5 V, current 12 mA; voltage 3.0 V, current 15 mA.
+Analysis: Error analysis: meter uncertainty and contact resistance caused deviation from the ideal line; uncertainty was estimated at 3 percent. Figure 1 shows current rising with voltage.
+Conclusion: At 3.0 V the current was 15 mA, confirming Ohm's law within the estimated uncertainty.`,
+mid:`Purpose: Measure LED voltage and current.
+Procedure: Connected LED and recorded values.
+Data: Voltage 2.0 V, current 10 mA.
+Conclusion: The LED reached 5.0 V and 20 mA, so the experiment succeeded.`,
+bad:`We did the experiment. The voltage was 3.0 mA. It worked well and the result was perfect.`,
+zh:`目的：测量LED的电压和电流，验证欧姆定律。
+原理：欧姆定律 V = I x R。
+步骤：连接电路，逐步改变电压，每个点重复测量三次，数据见表1。
+数据：表1。电压2.0 V，电流10 mA；电压3.0 V，电流15 mA。
+分析：误差分析：电表不确定度和接触电阻造成偏差，不确定度约3%。
+结论：电压3.0 V时电流15 mA，在不确定度范围内验证了欧姆定律。`};
+const UNITS='V|mV|kV|A|mA|µA|ohm|Ω|kΩ|%|percent|s|ms|min|Hz|kHz|MHz|cm|mm|m|km|g|kg|mg|mL|L|mol|°C|K|Pa|kPa|N|J|W';
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function numEq(a,b){return Math.abs(parseFloat(a)-parseFloat(b))<1e-9}
+function check(t,templateKey){
+ const tpl=TEMPLATES[templateKey]||TEMPLATES.iot,issues=[],low=t.toLowerCase();
+ const add=(level,category,msg,evidence,fix)=>issues.push({level,category,msg,evidence:evidence||null,fix});
+ tpl.sections.forEach(([name,keys])=>{if(!keys.some(k=>low.includes(k)))add('must','Structure','Missing section: '+name,null,'Add a clearly labelled '+name+' section.')});
+ if(!/(error|uncertainty|deviation|误差|不确定|偏差)/i.test(t))add('must','Analysis','No error analysis found',null,'Name at least one error source and estimate its size.');
+ const unitRules=[
+  [/voltage\s*(?:was|is|=|:)?\s*\d+(?:\.\d+)?\s*(?:mA|A)\b/i,'Voltage is given in a current unit'],
+  [/current\s*(?:was|is|=|:)?\s*\d+(?:\.\d+)?\s*(?:V|mV)\b/i,'Current is given in a voltage unit'],
+  [/resistance\s*(?:was|is|=|:)?\s*\d+(?:\.\d+)?\s*(?:V|A)\b/i,'Resistance is given in a voltage/current unit'],
+  [/temperature\s*(?:was|is|=|:)?\s*\d+(?:\.\d+)?\s*(?:V|A|mA)\b/i,'Temperature is given in an electrical unit'],
+  [/电压\s*(?:为|是)?\s*\d+(?:\.\d+)?\s*(?:mA|A)\b/,'电压使用了电流单位'],
+  [/电流\s*(?:为|是)?\s*\d+(?:\.\d+)?\s*(?:V|mV)\b/,'电流使用了电压单位']];
+ unitRules.forEach(([re,msg])=>{const m=t.match(re);if(m)add('must','Units',msg+': '+m[0],m[0],'Check the quantity and use its matching unit.')});
+ const bare=[...t.matchAll(new RegExp('(?<![\\d.])\\d+(?:\\.\\d+)?(?![\\d.])(?!\\s*(?:'+UNITS+')(?![A-Za-z]))(?!\\s*(?:times|次|个|组))','g'))]
+   .filter(m=>!/table|figure|表|图/i.test(t.slice(Math.max(0,m.index-8),m.index))).slice(0,3);
+ bare.forEach(m=>add('nice','Units','Number without a unit nearby: '+m[0],m[0],'Add the unit, or make clear it is a count.'));
+ const split=t.split(/conclusion[:：]?|结论[:：]?/i),concl=split.slice(1).join(' ')||'',before=split[0]||'';
+ const beforeNums=[...before.matchAll(/\d+(?:\.\d+)?/g)].map(m=>m[0]);
+ [...concl.matchAll(/\d+(?:\.\d+)?/g)].forEach(m=>{if(!beforeNums.some(n=>numEq(n,m[0])))add('must','Traceability','Conclusion number '+m[0]+' is not traceable to earlier data',m[0],'Either cite where '+m[0]+' was measured, or remove the claim.')});
+ if(!/(table|figure|表\s*\d|图\s*\d)/i.test(t))add('should','Data','No table or figure is referenced',null,'Present measurements in a labelled table or figure and refer to it in the text.');
+ if(!/(repeat|repeated|three times|triplicate|average|mean|重复|三次|平均)/i.test(t))add('should','Data','No repeated measurements or averaging mentioned',null,'State how many times each point was measured, or why once was enough.');
+ const vague=t.match(/(worked well|perfect|very good|successful|succeeded|效果很好|非常成功|完美)/i);
+ if(vague&&!/(because|since|within|compared|因为|相比|范围内)/i.test(t))add('should','Claims','Unsupported claim: "'+vague[0]+'"',vague[0],'Replace the adjective with the measured value and its uncertainty.');
+ if(t.trim().length<(/[一-鿿]/.test(t)?140:300))add('should','Structure','Report is very short; sections may be underdeveloped',null,'Expand method, data and analysis so another student could repeat the work.');
+ if(!/(safety|hazard|goggles|gloves|安全|护目|手套)/i.test(t)&&(templateKey==='chemistry'))add('must','Safety','No safety note for a chemistry lab',null,'Add hazards, protective equipment and disposal.');
+ const cats={Structure:100,Traceability:100,Units:100,Analysis:100,Data:100,Claims:100,Safety:100};
+ issues.forEach(i=>{const p=i.level==='must'?34:i.level==='should'?16:6;cats[i.category]=Math.max(0,(cats[i.category]??100)-p)});
+ const penalty=issues.reduce((s,i)=>s+(i.level==='must'?12:i.level==='should'?5:2),0);
+ const stats={words:(t.match(/[\w\u4e00-\u9fff]+/g)||[]).length,chars:t.length,numbers:(t.match(/\d+(?:\.\d+)?/g)||[]).length,
+  must:issues.filter(i=>i.level==='must').length,should:issues.filter(i=>i.level==='should').length,nice:issues.filter(i=>i.level==='nice').length};
+ return {issues,readiness:Math.max(0,100-penalty),categories:cats,stats,template:tpl.label};
 }
-let last=null;
-function run(){const t=document.getElementById('text').value.trim();
- if(!t){document.getElementById('issues').innerHTML='<div class="card must">Paste a report or load a sample first.</div>';return}
- last=check(t);document.getElementById('score').textContent=last.readiness;
- document.getElementById('issues').innerHTML=last.issues.length?last.issues.map((i,x)=>`<div class="card ${i.level}" onclick="highlight(${x})"><b>${i.level.toUpperCase()}</b> ${i.msg}<br><small>${i.evidence?'Evidence: '+i.evidence:'Evidence: not found in text'}</small></div>`).join(''):'<div class="card nice">No issues found. Ready to submit.</div>';
- document.getElementById('preview').innerHTML='';}
-function highlight(x){const t=document.getElementById('text').value;const ev=last.issues[x].evidence;
- document.getElementById('preview').innerHTML='<pre style="white-space:pre-wrap">'+(ev?t.replace(ev,'<mark>'+ev+'</mark>'):t)+'</pre>'}
-function exportMd(){if(!last)run();const md='# LabReady fix list\nReadiness: '+last.readiness+'\n'+last.issues.map(i=>'- ['+i.level+'] '+i.msg).join('\n');
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([md],{type:'text/markdown'}));a.download='labready-fixes.md';a.click()}
-if(typeof module!=='undefined')module.exports={check,SAMPLES};
+let last=null,filter='all';
+const $=id=>document.getElementById(id);
+function loadSample(k){$('text').value=SAMPLES[k];if(k==='zh')$('tpl').value='iot';run()}
+function verdict(r){return r>=90?'Ready to submit':r>=75?'Nearly ready':r>=50?'Fix the must-fix items first':'Not ready yet'}
+function run(){const t=$('text').value.trim();updateStats(t);
+ if(!t){$('issues').innerHTML='<div class="card must"><span class="tag">MUST</span><p>Paste a report or load a sample first.</p></div>';return}
+ last=check(t,$('tpl').value);
+ $('score').textContent=last.readiness;$('ring').style.setProperty('--p',last.readiness);
+ $('verdict').textContent=verdict(last.readiness);
+ $('meta').textContent=last.template+' · '+last.stats.must+' must-fix · '+last.stats.should+' should-fix · '+last.stats.nice+' polish. Readiness is not a predicted grade.';
+ $('bars').innerHTML=Object.entries(last.categories).filter(([k])=>k!=='Safety'||$('tpl').value==='chemistry')
+  .map(([k,v])=>'<div class="bar"><label><span>'+k+'</span><span>'+v+'</span></label><div class="track"><div class="fill" style="width:'+v+'%"></div></div></div>').join('');
+ renderIssues();save();}
+function renderIssues(){if(!last)return;const list=last.issues.map((i,x)=>[i,x]).filter(([i])=>filter==='all'||i.level===filter);
+ $('issues').innerHTML=list.length?list.map(([i,x])=>'<button class="card '+i.level+'" onclick="highlight('+x+')"><span class="tag">'+i.level.toUpperCase()+' · '+esc(i.category)+'</span><p>'+esc(i.msg)+'</p><small>Evidence: '+esc(i.evidence||'not found in text')+'</small><small class="fix">Fix: '+esc(i.fix)+'</small></button>').join('')
+ :'<div class="card nice"><span class="tag">CLEAR</span><p>No issues in this group. No evidence, no claim — and here, the evidence is present.</p></div>';}
+function setFilter(f,btn){filter=f;document.querySelectorAll('#filters button').forEach(b=>b.classList.toggle('active',b===btn));renderIssues()}
+function highlight(x){const t=$('text').value,ev=last.issues[x].evidence,p=$('preview');p.style.display='block';
+ if(ev&&t.includes(ev)){const i=t.indexOf(ev);p.innerHTML=esc(t.slice(0,i))+'<mark>'+esc(ev)+'</mark>'+esc(t.slice(i+ev.length));}
+ else p.innerHTML='<b>Evidence not found.</b> '+esc(last.issues[x].fix)+'<hr>'+esc(t);
+ p.scrollIntoView({behavior:'smooth',block:'nearest'});}
+function fixText(){if(!last)run();if(!last)return'';
+ return '# LabReady fix list\nTemplate: '+last.template+'\nReadiness: '+last.readiness+'/100 ('+verdict(last.readiness)+')\n\n'+
+ last.issues.map(i=>'- ['+i.level.toUpperCase()+' · '+i.category+'] '+i.msg+'\n  Evidence: '+(i.evidence||'not found')+'\n  Fix: '+i.fix).join('\n')+'\n';}
+function exportMd(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([fixText()],{type:'text/markdown'}));a.download='labready-fixes.md';a.click();URL.revokeObjectURL(a.href)}
+async function copyFixes(){try{await navigator.clipboard.writeText(fixText());$('meta').textContent='Fix list copied.'}catch(e){$('meta').textContent='Copy blocked by the browser — use Export instead.'}}
+function updateStats(t){$('words').textContent=(t.match(/[\w\u4e00-\u9fff]+/g)||[]).length;$('chars').textContent=t.length;$('nums').textContent=(t.match(/\d+(?:\.\d+)?/g)||[]).length}
+function save(){try{localStorage.setItem('labready-draft',$('text').value);localStorage.setItem('labready-tpl',$('tpl').value);$('saved').textContent='Autosaved locally'}catch(e){}}
+function clearAll(){$('text').value='';last=null;$('score').textContent='—';$('ring').style.setProperty('--p',0);$('verdict').textContent='Cleared';$('bars').innerHTML='';$('issues').innerHTML='';$('preview').style.display='none';updateStats('');try{localStorage.removeItem('labready-draft')}catch(e){}}
+if(typeof document!=='undefined'&&$('text')){
+ $('text').addEventListener('input',()=>{updateStats($('text').value);save()});
+ $('tpl').addEventListener('change',()=>{if($('text').value.trim())run()});
+ $('file').addEventListener('change',async e=>{const f=e.target.files[0];if(f){$('text').value=await f.text();run()}});
+ ['dragover','drop'].forEach(ev=>$('text').addEventListener(ev,async e=>{e.preventDefault();if(ev==='drop'){const f=e.dataTransfer.files[0];if(f){$('text').value=await f.text();run()}}}));
+ try{const d=localStorage.getItem('labready-draft'),tp=localStorage.getItem('labready-tpl');if(tp)$('tpl').value=tp;if(d){$('text').value=d;run()}else loadSample('bad')}catch(e){loadSample('bad')}
+}
+if(typeof module!=='undefined')module.exports={check,SAMPLES,TEMPLATES,esc};
 </script></body></html>
