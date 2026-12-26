@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LabReady — Check your lab report before your teacher does</title>
+<style>body{font-family:system-ui;margin:0;background:#0f172a;color:#e2e8f0}main{max-width:1100px;margin:auto;padding:20px}h1{margin:0}.sub{color:#94a3b8}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:760px){.grid{grid-template-columns:1fr}}textarea{width:100%;height:420px;background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:10px;padding:12px;box-sizing:border-box}button,select{background:#f59e0b;border:0;padding:10px 14px;border-radius:8px;font-weight:700;cursor:pointer;margin:4px}select{background:#1e293b;color:#e2e8f0;border:1px solid #334155}.card{background:#1e293b;border-radius:10px;padding:12px;margin:8px 0;cursor:pointer}.must{border-left:5px solid #ef4444}.should{border-left:5px solid #f59e0b}.nice{border-left:5px solid #38bdf8}mark{background:#fde68a;color:#111}#score{font-size:48px;font-weight:800;color:#f59e0b}</style></head>
+<body><main><h1>LabReady</h1><p class="sub">Check your lab report before your teacher does — every fix linked to your own words. Synthetic samples only; no score prediction, no ghostwriting.</p>
+<div><select id="tpl"><option>IoT Lab</option><option>Physics Lab</option><option>General</option></select>
+<button onclick="loadSample('good')">Good sample</button><button onclick="loadSample('mid')">Mid sample</button><button onclick="loadSample('bad')">Weak sample</button>
+<button onclick="run()">Run check</button><button onclick="exportMd()">Export fix list</button></div>
+<div class="grid"><div><textarea id="text" placeholder="Paste your lab report here..."></textarea><div id="preview"></div></div>
+<div><div id="score">—</div><div id="meta">Readiness (not a predicted grade)</div><div id="issues"></div></div></div></main>
+<script>
+const SAMPLES={
+good:`Purpose: Measure LED voltage and current to verify Ohm's law.\nPrinciple: V = I x R.\nProcedure: Connected LED, varied voltage, recorded current for Ohm's law.\nData: Voltage 2.0 V, current 10 mA; voltage 3.0 V, current 15 mA.\nAnalysis: Error analysis: meter uncertainty and contact resistance caused deviation; uncertainty estimated at 3 percent.\nConclusion: At 3.0 V the current was 15 mA, confirming Ohm's law within uncertainty.`,
+mid:`Purpose: Measure LED voltage and current.\nProcedure: Connected LED and recorded values.\nData: Voltage 2.0 V, current 10 mA.\nConclusion: The LED reached 5.0 V and 20 mA, so the experiment succeeded.`,
+bad:`We did the experiment. The voltage was 3.0 mA. It worked well.`};
+function loadSample(k){document.getElementById('text').value=SAMPLES[k];run()}
+function check(t){
+ const issues=[];const low=t.toLowerCase();
+ const sections=[['Purpose',['purpose','目的']],['Principle',['principle','原理']],['Procedure',['procedure','steps','步骤']],['Data',['data','数据']],['Analysis',['analysis','分析']],['Conclusion',['conclusion','结论']]];
+ sections.forEach(([name,keys])=>{if(!keys.some(k=>low.includes(k)))issues.push({level:'must',msg:'Missing section: '+name,evidence:null})});
+ if(!/(error|uncertainty|误差|不确定)/i.test(t))issues.push({level:'must',msg:'No error analysis found',evidence:null});
+ // unit mismatch
+ const um=t.match(/voltage[^.\n]*?\d+(?:\.\d+)?\s*mA/i)||t.match(/current[^.\n]*?\d+(?:\.\d+)?\s*V\b/i);
+ if(um)issues.push({level:'must',msg:'Unit mismatch: '+um[0],evidence:um[0]});
+ // numbers without unit (simple)
+ const bare=[...t.matchAll(/(?<![\d.])\d+(?:\.\d+)?(?![\d.])(?!\s*(?:V|mA|A|ohm|Ω|%|percent|s|ms|Hz|cm|mm|m)\b)/g)].slice(0,3);
+ bare.forEach(m=>issues.push({level:'nice',msg:'Number without unit nearby: '+m[0],evidence:m[0]}));
+ // conclusion numbers traceable to data
+ const concl=t.split(/conclusion[:：]?/i)[1]||'';
+ const dataPart=t.split(/conclusion[:：]?/i)[0]||'';
+ [...concl.matchAll(/\d+(?:\.\d+)?/g)].forEach(m=>{if(!dataPart.includes(m[0]))issues.push({level:'must',msg:'Conclusion number '+m[0]+' not found in data section',evidence:m[0]})});
+ if(t.length<300)issues.push({level:'should',msg:'Report is very short; sections may be underdeveloped',evidence:null});
+ const penalty=issues.reduce((s,i)=>s+(i.level==='must'?18:i.level==='should'?8:3),0);
+ return {issues,readiness:Math.max(0,100-penalty)};
+}
+let last=null;
+function run(){const t=document.getElementById('text').value.trim();
+ if(!t){document.getElementById('issues').innerHTML='<div class="card must">Paste a report or load a sample first.</div>';return}
+ last=check(t);document.getElementById('score').textContent=last.readiness;
+ document.getElementById('issues').innerHTML=last.issues.length?last.issues.map((i,x)=>`<div class="card ${i.level}" onclick="highlight(${x})"><b>${i.level.toUpperCase()}</b> ${i.msg}<br><small>${i.evidence?'Evidence: '+i.evidence:'Evidence: not found in text'}</small></div>`).join(''):'<div class="card nice">No issues found. Ready to submit.</div>';
+ document.getElementById('preview').innerHTML='';}
+function highlight(x){const t=document.getElementById('text').value;const ev=last.issues[x].evidence;
+ document.getElementById('preview').innerHTML='<pre style="white-space:pre-wrap">'+(ev?t.replace(ev,'<mark>'+ev+'</mark>'):t)+'</pre>'}
+function exportMd(){if(!last)run();const md='# LabReady fix list\nReadiness: '+last.readiness+'\n'+last.issues.map(i=>'- ['+i.level+'] '+i.msg).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([md],{type:'text/markdown'}));a.download='labready-fixes.md';a.click()}
+if(typeof module!=='undefined')module.exports={check,SAMPLES};
+</script></body></html>

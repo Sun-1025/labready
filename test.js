@@ -1,0 +1,11 @@
+const fs=require('fs');const html=fs.readFileSync('index.html','utf8');
+const js=html.match(/<script>([\s\S]*)<\/script>/)[1];
+const m={exports:{}};new Function('module','document',js)(m,{getElementById:()=>({})});
+const {check,SAMPLES}=m.exports;let pass=0;
+const good=check(SAMPLES.good),mid=check(SAMPLES.mid),bad=check(SAMPLES.bad);
+console.log('good',good.readiness,good.issues.length,'mid',mid.readiness,mid.issues.map(i=>i.msg),'bad',bad.readiness,bad.issues.length);
+if(good.readiness>mid.readiness&&mid.readiness>bad.readiness)pass++;
+if(mid.issues.some(i=>i.msg.includes('not found in data')))pass++;
+if(bad.issues.some(i=>i.msg.includes('Unit mismatch')))pass++;
+if(check(SAMPLES.good).readiness===good.readiness)pass++;
+console.log(pass+'/4 PASS');process.exit(pass===4?0:1);
